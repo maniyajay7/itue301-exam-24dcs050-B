@@ -20,6 +20,9 @@ function authGuard(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (!decoded || typeof decoded.id !== 'string' || typeof decoded.role !== 'string') {
+      return res.status(401).json({ success: false, message: 'Invalid authentication token' });
+    }
     req.user = { id: decoded.id, role: decoded.role };
     return next();
   } catch (err) {

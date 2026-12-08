@@ -1,116 +1,109 @@
-# SwiftParcel — Courier Booking & Tracking System
+# SwiftParcel - Courier Booking & Tracking System
 
-**Course:** ITUE301: Advanced Web Development Frameworks (Practical Exam — Set A)  
-**Stack:** React (Vite + React Router) · Express.js · MongoDB (Mongoose) · JWT · Bcrypt · Node-Cache · Node.js Events  
+Course: ITUE301 - Advanced Web Development Frameworks (Practical Exam, Set A)
+Stack: React (Vite, React Router), Express.js, MongoDB (Mongoose), JWT, Bcrypt, node-cache, Node.js events
 
----
+## Prerequisites
 
-## 1. Architecture Overview
+- Node.js v18+
+- MongoDB running locally on `127.0.0.1:27017` (or a MongoDB Atlas URI)
 
-SwiftParcel is a full-stack courier booking, tracking, and hub-operations platform:
+## Environment Setup
 
-- **Backend (`/backend`):** Modular REST API built with Express 5, Mongoose schemas with strict validation and compound indexing (`{ customerId: 1, createdAt: -1 }`), stateless JWT authentication (`authGuard`), role-based authorization (`authorize`), pre-DB request payload validation (`validateParcel`), global error mapping (`400`/`401`/`403`/`404`/`409` with zero stack trace exposure), in-memory caching (`node-cache`, 60s TTL + invalidation), and non-blocking event-driven SMS notification (`EventEmitter`).
-- **Frontend (`/frontend`):** Responsive React + Vite SPA using `AuthContext` for session state, `NavBar` SPA routing (`<Link>`), `ProtectedRoute` guards, reusable presentational `ParcelCard` components, live render-derived fare estimation, client-side parcel status filtering, and route-level code splitting (`React.lazy` + `Suspense`) for `/agent`.
-
----
-
-## 2. MongoDB & Environment Setup
-
-### Prerequisites
-- Node.js `v18+` (tested on `v24.15.0`)
-- Local MongoDB (`mongod` running on `127.0.0.1:27017`) or MongoDB Atlas connection URI
-
-### Configure Environment Variables
-Never commit `.env` files. Copy the provided `.env.example` templates:
+Copy the example environment templates and configure local values (`.env` files are gitignored):
 
 ```bash
-# Backend environment
 cp backend/.env.example backend/.env
-
-# Frontend environment
 cp frontend/.env.example frontend/.env
 ```
 
-Update `backend/.env`:
+`backend/.env`:
 ```env
 PORT=5000
 MONGO_URI=mongodb://127.0.0.1:27017/swiftparcel
-JWT_SECRET=<your_strong_random_secret>
+JWT_SECRET=your_random_jwt_secret
 CLIENT_ORIGIN=http://localhost:5173
 ```
 
-Update `frontend/.env`:
+`frontend/.env`:
 ```env
 VITE_API_URL=http://localhost:5000
 ```
 
----
+## Running the Application
 
-## 3. Running the Application
-
-### Backend (`/backend`)
+Backend:
 ```bash
 cd backend
 npm install
-npm run seed    # Seeds 4 hubs (including 1 non-operational), sample customer/agent, and sample parcels
-npm start       # Or: node server.js
+npm run seed
+npm start
 ```
+The API listens on `http://localhost:5000` (also runnable directly with `node server.js`).
 
-### Frontend (`/frontend`)
+Frontend:
 ```bash
 cd frontend
 npm install
-npm run dev     # Starts Vite dev server at http://localhost:5173
+npm run dev
 ```
-
-To test the production bundle with code splitting:
+Production bundle & preview:
 ```bash
 cd frontend
 npm run build
 npm run preview -- --port 5173
 ```
 
----
+## Richardson Maturity Model Level
 
-## 4. Richardson Maturity Model Assessment
+Level 2 (Resources + HTTP Verbs + Status Codes).
 
-- **Maturity Level:** **Level 2 — Resources + HTTP Verbs + Status Codes**
-- **Justification:** SwiftParcel exposes distinct domain resource URIs (`/api/v1/hubs`, `/api/v1/parcels`, `/api/v1/parcels/:id/cancel`, `/api/v1/parcels/:id/status`) manipulated using semantic HTTP verbs (`GET`, `POST`, `PATCH`) with accurate HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`). It sits at Level 2 rather than Level 3 because JSON responses do not embed HATEOAS hypermedia `_links` for dynamic state transitions.
+SwiftParcel structures domain resources behind explicit URIs (`/api/v1/hubs`, `/api/v1/parcels`, `/api/v1/parcels/:id/cancel`, `/api/v1/parcels/:id/status`) manipulated using semantic HTTP verbs (`GET`, `POST`, `PATCH`) and accurate response codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`). It does not implement Level 3 because payloads do not return HATEOAS hypermedia links.
 
----
+## Lazy Loading Bundle Comparison (`AgentPanel`)
 
-## 5. Lazy Loading Bundle Size Comparison (`AgentPanel`)
+Measured via `npm run build` (`vite build`) before and after converting `/agent` (`AgentPanel.jsx`) to `React.lazy` with `Suspense`:
 
-Measured via `vite build` before and after splitting `/agent` (`AgentPanel.jsx`) using `React.lazy` and `Suspense` (`fallback="Loading agent tools..."`):
-
-| Build Configuration | Main JS Bundle (`dist/assets/index-*.js`) | Main Gzip Size | Split `AgentPanel` Chunk | Initial Load Reduction |
+| Build Mode | Main JS Bundle | Main Gzip | `AgentPanel` Chunk | Initial Load Change |
 | --- | --- | --- | --- | --- |
-| Before `React.lazy` (Static Import) | `285.22 kB` | `89.47 kB` | Included in main bundle | Baseline (`0 kB`) |
-| After `React.lazy` + `Suspense` | `281.00 kB` | `88.82 kB` | `5.63 kB` (`1.89 kB` gzip) | `-4.22 kB` deferred until `/agent` |
+| Static Import (Before) | 285.22 kB | 89.47 kB | Bundled in main | Baseline |
+| `React.lazy` + `Suspense` (After) | 281.07 kB | 88.83 kB | 5.63 kB (1.88 kB gzip) | -4.15 kB deferred |
 
-Under Chrome DevTools **Slow 3G** throttling, initial customer navigation (`/`, `/book`, `/my-parcels`) never requests `AgentPanel-BcyC45kL.js`; only an authenticated `agent` visiting `/agent` renders the `"Loading agent tools..."` fallback while downloading the `5.63 kB` chunk on demand.
+Under Slow 3G throttling in Chrome DevTools, the lazy `AgentPanel` chunk (`AgentPanel-*.js`) is not requested during customer workflows (`/`, `/book`, `/my-parcels`). It loads on demand only when an authenticated agent opens `/agent`, displaying `"Loading agent tools..."` while the chunk downloads.
 
----
+## Hub Cache Timing (`GET /api/v1/hubs`)
 
-## 6. Hub Caching Performance (`GET /api/v1/hubs`)
+Measured across 3 cache-invalidated MISS runs (reset via `PATCH /api/v1/hubs/:id`) and 3 subsequent HIT runs served from `node-cache` (60s TTL):
 
-Measured across 3 uncached requests (`X-Cache: MISS`, each preceded by cache invalidation via `PATCH /api/v1/hubs/:id`) followed by 3 consecutive cached requests (`X-Cache: HIT`, 60-second `node-cache` TTL):
-
-| Run | `X-Cache` Header | Data Source | HTTP Status | Client Elapsed Time (ms) | Express Handler Time (ms) |
+| Run | `X-Cache` Header | Source | Status | Client Time | Express Handler Time |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `MISS` | MongoDB Query + Cache Fill | `200` | `6.50 ms` | `2.55 ms` |
-| 2 | `MISS` | MongoDB Query + Cache Fill | `200` | `5.70 ms` | `2.15 ms` |
-| 3 | `MISS` | MongoDB Query + Cache Fill | `200` | `5.40 ms` | `2.27 ms` |
-| **MISS Average** | — | — | — | **`5.87 ms`** | **`2.32 ms`** |
-| 4 | `HIT` | In-Memory `node-cache` | `200` | `4.10 ms` | `0.91 ms` |
-| 5 | `HIT` | In-Memory `node-cache` | `200` | `3.10 ms` | `0.58 ms` |
-| 6 | `HIT` | In-Memory `node-cache` | `200` | `2.80 ms` | `0.50 ms` |
-| **HIT Average** | — | — | — | **`3.33 ms`** | **`0.66 ms`** |
+| 1 | MISS | MongoDB query + cache write | 200 | 6.50 ms | 2.55 ms |
+| 2 | MISS | MongoDB query + cache write | 200 | 5.70 ms | 2.15 ms |
+| 3 | MISS | MongoDB query + cache write | 200 | 5.40 ms | 2.27 ms |
+| MISS Average | - | - | - | 5.87 ms | 2.32 ms |
+| 4 | HIT | `node-cache` memory | 200 | 4.10 ms | 0.91 ms |
+| 5 | HIT | `node-cache` memory | 200 | 3.10 ms | 0.58 ms |
+| 6 | HIT | `node-cache` memory | 200 | 2.80 ms | 0.50 ms |
+| HIT Average | - | - | - | 3.33 ms | 0.66 ms |
 
-**Interpretation:** Serving hub lookups from `node-cache` removes MongoDB network/deserialization overhead, cutting end-to-end latency by ~43% (`5.87 ms` -> `3.33 ms`) and server route execution time by ~72% (`2.32 ms` -> `0.66 ms`).
+Interpretation: Reading serialized hub records from in-memory `node-cache` removes MongoDB network and query overhead, dropping end-to-end latency by ~43% (5.87 ms to 3.33 ms) and server route execution time by ~72% (2.32 ms to 0.66 ms).
 
----
+## Stateless Scaling Across 3 Instances
 
-## 7. Horizontal Scaling Analysis (3 Instances Behind a Load Balancer)
+JWT authentication works without sticky sessions across 3 load-balanced instances because each API server verifies Bearer tokens independently using the shared `JWT_SECRET`. However, `node-cache` and the in-process `EventEmitter` bus store state in individual process memory, so a hub update (`PATCH /api/v1/hubs/:id`) on Instance 1 will not clear cached `hubs:all` data on Instances 2 and 3 until their 60s TTL expires. Scaling cleanly requires replacing `node-cache` with a shared Redis store and publishing `parcel-booked` jobs to a shared queue.
 
-Running 3 Express instances behind a load balancer works seamlessly for authentication because signed `Bearer` JWTs are stateless and verified identically on every node without sticky sessions. However, both `node-cache` and the `EventEmitter` bus reside inside each Node process's local memory, meaning `PATCH /api/v1/hubs/:id` on Instance A will not invalidate cached `hubs:all` entries on Instances B and C (leaving stale data until the 60s TTL expires), and background notifications remain tied to individual process lifetimes. To scale safely across multiple nodes, replace `node-cache` with a shared Redis cache + pub/sub invalidation and offload `'parcel-booked'` events to a durable external message queue.
+## Security Controls & Key Implementations
+
+Security controls:
+- Bcrypt password hashing (cost 10) with `password` excluded at schema level (`select: false`) and stripped from responses.
+- Forced customer role assignment in `POST /api/v1/auth/register`, ignoring any client-supplied role.
+- Strict primitive type validation on inputs (`typeof x === 'string'`, `Number.isFinite`, `ObjectId.isValid`) to prevent NoSQL operator injection and reject invalid requests prior to DB calls.
+- Server-side tariff calculation ignoring client-provided `charge` or `status` fields.
+- Stateless JWT authentication (`1h` expiry, fail-fast secret check on startup, frontend expiry validation), role-based route protection (`authorize`), and ownership checks on parcel cancellation (`403` for non-owners).
+- HTTP hardening (`helmet`, `x-powered-by` disabled, explicit CORS whitelist, `16kb` JSON payload limit) and global error mapping with zero stack traces leaked in responses.
+
+Key implementations:
+- Modular separation across models, custom middleware (`requestLogger`, `authGuard`, `authorize`, `validateParcel`, `notFoundHandler`, `errorHandler`), controllers, routes, and event listeners.
+- Compound index `{ customerId: 1, createdAt: -1 }` and `.lean()` reads on list endpoints.
+- Non-blocking `EventEmitter` notification listener logging `[NOTIFY] done` ~2 seconds after the HTTP `201` response completes.
+- Client-side status filtering and pure presentational `ParcelCard` state isolation.

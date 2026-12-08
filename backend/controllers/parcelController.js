@@ -144,7 +144,7 @@ async function updateParcelStatus(req, res, next) {
   try {
     const { status: nextStatus } = req.body || {};
 
-    if (!nextStatus || !STATUS_FLOW.includes(nextStatus)) {
+    if (typeof nextStatus !== 'string' || !STATUS_FLOW.includes(nextStatus)) {
       return res.status(400).json({
         success: false,
         message: `Invalid target status. Valid progression is: ${STATUS_FLOW.join(' -> ')}`,

@@ -24,6 +24,17 @@ async function register(req, res, next) {
   try {
     const { name, email, password, phone } = req.body || {};
 
+    if (
+      (name !== undefined && typeof name !== 'string') ||
+      (email !== undefined && typeof email !== 'string') ||
+      (phone !== undefined && typeof phone !== 'string')
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid registration field format',
+      });
+    }
+
     if (!password || typeof password !== 'string' || password.length < 6) {
       return res.status(400).json({
         success: false,
@@ -33,7 +44,6 @@ async function register(req, res, next) {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Explicitly enforce 'customer' role; ignore any client-supplied role
     const customer = await Customer.create({
       name,
       email,
@@ -59,10 +69,10 @@ async function login(req, res, next) {
   try {
     const { email, password } = req.body || {};
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Email and password are required',
+        message: 'Valid email and password are required',
       });
     }
 
